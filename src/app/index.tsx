@@ -1,98 +1,263 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { addNewPet, deletePetID, getAllPets, initDatabase, PetWithSpecies } from '../database';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
+function formatDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState('');
+  const [breed, setBreed] = useState('');
+  const [species, setSpecies] = useState('');
+  const [birthDate, setBirthDate] = useState<Date | null>(null);
+  const [pets, setPets] = useState<PetWithSpecies[]>([]);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
+
+  useEffect(() => {
+    try {
+      initDatabase();
+      loadPets();
+    } catch (error) {
+      Alert.alert('Error initializing database or loading pets');
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadPets();
+    }, [])
+  );
+
+  const loadPets = () => {
+    setPets(getAllPets());
+  };
+
+  const resetForm = () => {
+    setName('');
+    setBreed('');
+    setSpecies('');
+    setBirthDate(null);
+    setShowDatePicker(false);
+    setShowTimePicker(false);
+    setShowForm(false);
+  };
+
+  const handleDateChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (selectedDate) {
+      setBirthDate(selectedDate);
+    }
+  };
+
+  const handleAddPet = () => {
+    const petName = name.trim();
+    const petBreed = breed.trim();
+    const petSpecies = species.trim();
+
+    if (!petName || !petBreed || !petSpecies || !birthDate) {
+      Alert.alert('Please fill in all fields');
+      return;
+    }
+    
+    try {
+      const petBirthDate = formatDate(birthDate);
+      addNewPet(petName, petBreed, petSpecies, petBirthDate);
+      resetForm();
+      loadPets();
+    } catch (error) {
+      Alert.alert('Error adding new pet');
+      console.log(`Failed to add pet:`, error)
+    }
+  };
+
+  const deletePet = (petId: string) => {
+    try {
+      deletePetID(petId);
+      loadPets();
+    } catch (error) {
+      Alert.alert('Error deleting pet');
+    }
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={styles.container}>
+      <Text style={styles.header}>My Pets</Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+      {!showForm ? (
+        <Pressable
+          style={({ pressed }) => [
+            styles.addButton,
+            pressed && styles.addButtonPressed,
+          ]}
+          onPress={() => setShowForm(true)}
+        >
+          <Text style={styles.addButtonText}>Add New Pet</Text>
+        </Pressable>
+      ) : (
+      <View style={styles.form}>
+        <TextInput
+          style={styles.input}
+          placeholder="Pet Name (e.g., Brownie)"
+          placeholderTextColor="#a7a7a7"
+          value={name}
+          onChangeText={setName}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Species (e.g., Dog)"
+          placeholderTextColor="#a7a7a7"
+          value={species}
+          onChangeText={setSpecies}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Breed (e.g., Husky)"
+          placeholderTextColor="#a7a7a7"
+          value={breed}
+          onChangeText={setBreed}
+        />
+        <Pressable
+          style={styles.input}
+          onPress={() => setShowDatePicker(!showDatePicker)}
+        >
+          <Text style={{ color: birthDate ? '#000' : '#a7a7a7'}}>
+            {birthDate ? `Birth Date: ${formatDate(birthDate)}` : 'Set Birth Date'}
+          </Text>
+        </Pressable>
+        {showDatePicker && (
+          <View style={styles.calenderContainer}>
+            <DateTimePicker
+              value={birthDate || new Date()}
+              mode="date"
+              display="default"
+              onChange={handleDateChange}
+            />
+          </View>
+        )}
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        <View style={styles.formButtons}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.cancelButton,
+              pressed && styles.buttonPressed,
+            ]}
+            onPress={resetForm}
+          >
+            <Text style={styles.cancelButtonText}>Cancel</Text>
+          </Pressable>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          <Pressable
+            style={({ pressed }) => [
+              styles.saveButton,
+              pressed && styles.buttonPressed,
+            ]}
+            onPress={() => {
+              handleAddPet();
+            }}
+          >
+            <Text style={styles.addButtonText}>Add Pet</Text>
+          </Pressable>
+        </View>
+      </View>
+      )}
+
+      <FlatList
+        data={pets}
+        keyExtractor={(item) => item.Pet_id}
+        renderItem={({ item }) => (
+          <View style={styles.card}>
+            <Pressable style ={{ flex: 1 }} onPress={() => router.push(`/pet/${item.Pet_id}`)}>
+              <Text style={styles.petName}>
+                {item.Pet_name}
+              </Text>
+              <Text style={styles.petDetails}>
+                {item.Pet_breed} • Born: {item.Birth_date}
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={() => deletePet(item.Pet_id)}>
+              <Text style={styles.deleteText}>Delete</Text>
+            </Pressable>
+          </View>
+        )}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1, backgroundColor: '#f5f5f5', padding: 20, paddingTop: 50 }, //Background
+  header: { fontSize: 26, fontWeight: 'bold', marginBottom: 15 }, //Title Text
+  form: { marginBottom: 20, gap: 10 }, //Distance from add pet to top
+  input: {
+    backgroundColor: '#fff',
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#d3cece',
+  },
+  addButton: {
+    backgroundColor: '#fff',
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#d3cece',
+  },
+  addButtonText: {
+    color: '#000000',
+    fontWeight: 'bold',
+    fontSize: 16
+  },
+  formButtons: { 
+  flexDirection: 'row',
+  gap: 10
+ },
+  addButtonPressed: { backgroundColor: '#005BB5', opacity: 0.8 },
+  buttonPressed: { opacity: 0.8 },
+  saveButton: {
+    backgroundColor: '#ffffff',
+    padding: 12,
+    borderRadius: 8,
     flex: 1,
-    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  cancelButton: {
+    backgroundColor: '#fff',
+    padding: 12,
+    borderRadius: 8,
+    flex: 1,
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    color: '#000000',
+    fontWeight: 'bold',
+    fontSize: 16
+  },
+  calenderContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#d3cece',
+  },
+  card: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    backgroundColor: '#fff',
+    padding: 15,
+    borderRadius: 8,
+    marginBottom: 10,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  petName: { fontSize: 18, fontWeight: 'bold' },
+  petDetails: { fontSize: 14, color: '#555', marginTop: 2 },
+  deleteText: { color: '#FF3B30', fontWeight: '600' },
 });
